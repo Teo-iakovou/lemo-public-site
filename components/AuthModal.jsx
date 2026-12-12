@@ -5,6 +5,7 @@ import DatePicker from "react-datepicker";
 import { useAuth } from "./AuthProvider";
 import { mapCommonErrorMessage } from "../lib/i18n";
 import { useLanguage } from "./LanguageProvider";
+import OtpInput from "./OtpInput";
 
 const DOB_SAFE_VIEW_DATE = new Date(2000, 0, 1);
 const DOB_YEAR_MIN = 1900;
@@ -69,6 +70,9 @@ export default function AuthModal() {
   const [signupOtpSent, setSignupOtpSent] = useState(false);
   const [signupOtpPhone, setSignupOtpPhone] = useState("");
   const [resendIn, setResendIn] = useState(0);
+  const [otpError, setOtpError] = useState(false); // red boxes + shake after a wrong code
+  const formRef = useRef(null);
+  const autoSubmittedCodeRef = useRef(""); // never auto-send the same wrong code twice
   const lockStateRef = useRef(null);
 
   const resetSignupOtp = () => {
@@ -76,6 +80,22 @@ export default function AuthModal() {
     setSignupOtpPhone("");
     setResendIn(0);
     setOtp("");
+    setOtpError(false);
+    autoSubmittedCodeRef.current = "";
+  };
+
+  // Typing, pasting or autofilling the 6th digit creates the account straight away.
+  const handleOtpComplete = (code) => {
+    if (loading || autoSubmittedCodeRef.current === code) return;
+    autoSubmittedCodeRef.current = code;
+    // Let React store the 6th digit before the form reads `otp`.
+    setTimeout(() => formRef.current?.requestSubmit(), 0);
+  };
+
+  const handleOtpChange = (code) => {
+    setOtp(code);
+    if (otpError) setOtpError(false);
+    if (code.length < 6) autoSubmittedCodeRef.current = "";
   };
 
   useEffect(() => {
@@ -319,6 +339,11 @@ export default function AuthModal() {
     } catch (err) {
       const msg = mapCommonErrorMessage(err?.message, t);
       setFormError(msg);
+      if (/otp/i.test(String(err?.message || "")) && (view === "signup" || view === "reset")) {
+        setOtp("");
+        setOtpError(true);
+        autoSubmittedCodeRef.current = "";
+      }
     }
   };
 
@@ -367,7 +392,7 @@ export default function AuthModal() {
           {description && <p className="text-sm text-white/70">{description}</p>}
         </div>
 
-        <form onSubmit={onSubmit} className="space-y-4">
+        <form ref={formRef} onSubmit={onSubmit} className="space-y-4">
           {showNameField && (
             <input
               type="text"
@@ -521,15 +546,12 @@ export default function AuthModal() {
           )}
 
           {view === "reset" && (
-            <input
-              type="text"
-              inputMode="numeric"
+            <OtpInput
               value={otp}
-              onChange={(e) => setOtp(e.target.value.replace(/\s+/g, ""))}
-              maxLength={6}
-              className="w-full rounded-xl border border-white/15 bg-white/10 px-4 py-3 text-white placeholder:text-white/50 focus:border-white/60 focus:outline-none focus:ring-2 focus:ring-white/20 transition tracking-[0.3em] text-center"
-              placeholder="OTP"
+              onChange={handleOtpChange}
               disabled={loading}
+              error={otpError}
+              ariaLabel={t("auth.fields.otp")}
             />
           )}
 
@@ -587,18 +609,18 @@ export default function AuthModal() {
           )}
 
           {view === "signup" && signupOtpSent && (
-            <div className="space-y-2">
-              <input
-                type="text"
-                inputMode="numeric"
-                autoComplete="one-time-code"
+            <div className="space-y-3 pt-1">
+              <p className="text-center text-xs uppercase tracking-[0.18em] text-white/60">
+                {t("auth.fields.otp")}
+              </p>
+              <OtpInput
                 value={otp}
-                onChange={(e) => setOtp(e.target.value.replace(/\D+/g, "").slice(0, 6))}
-                maxLength={6}
-                autoFocus
-                className="w-full rounded-xl border border-white/30 bg-white/10 px-4 py-3 text-center text-lg tracking-[0.4em] text-white placeholder:tracking-normal placeholder:text-white/50 focus:border-white/60 focus:outline-none focus:ring-2 focus:ring-white/20 transition"
-                placeholder={t("auth.fields.otp")}
+                onChange={handleOtpChange}
+                onComplete={handleOtpComplete}
                 disabled={loading}
+                error={otpError}
+                autoFocus
+                ariaLabel={t("auth.fields.otp")}
               />
               <div className="flex items-center justify-between text-xs text-white/60">
                 <button
