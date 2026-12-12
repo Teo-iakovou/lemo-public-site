@@ -7,7 +7,6 @@ import Header from "../../components/Header";
 import { useLanguage } from "../../components/LanguageProvider";
 import { readLastBooking, buildIcs } from "../../lib/lastBooking";
 
-const MAPS_URL = "https://www.google.com/maps?q=34.688222,32.956536";
 const PHONE_TEL = "tel:+35799884716";
 const PHONE_LABEL = "+357 99 884716";
 
@@ -69,8 +68,8 @@ function SuccessContent() {
         title: s.barber ? t("success.calendarTitleWith", { barber: s.barber }) : t("success.calendarTitle"),
       })),
       title: t("success.calendarTitle"),
-      location: "Lemo Barbershop, Limassol, Cyprus",
-      description: `${t("success.reference")} ${refId}\n${PHONE_LABEL}\n${MAPS_URL}`,
+      location: "Lemo Barbershop",
+      description: `${t("success.reference")} ${refId}\n${PHONE_LABEL}`,
     });
     const blob = new Blob([ics], { type: "text/calendar;charset=utf-8" });
     const url = URL.createObjectURL(blob);
@@ -147,18 +146,6 @@ function SuccessContent() {
               );
             })}
 
-            <a
-              href={MAPS_URL}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="flex items-center gap-2 border-t border-white/10 px-5 py-3 text-sm text-white/60 transition hover:bg-white/[0.04] hover:text-white"
-            >
-              <svg viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
-                <path d="M12 21s-7-6.2-7-11.5A7 7 0 0 1 19 9.5C19 14.8 12 21 12 21z" />
-                <circle cx="12" cy="9.5" r="2.5" />
-              </svg>
-              {t("success.location")}
-            </a>
           </section>
         )}
 
@@ -178,26 +165,21 @@ function SuccessContent() {
           )}
           <div className="grid grid-cols-2 gap-3">
             <a
-              href={MAPS_URL}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="flex h-12 items-center justify-center rounded-xl border border-white/20 text-sm font-semibold text-white transition hover:bg-white/10"
-            >
-              {t("success.directions")}
-            </a>
-            <a
               href={PHONE_TEL}
-              className="flex h-12 items-center justify-center rounded-xl border border-white/20 text-sm font-semibold text-white transition hover:bg-white/10"
+              className="flex h-12 items-center justify-center gap-2 rounded-xl border border-white/20 text-sm font-semibold text-white transition hover:bg-white/10"
             >
+              <svg viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
+                <path d="M5 4h3l2 5-2.5 1.5a11 11 0 0 0 6 6L15 14l5 2v3a2 2 0 0 1-2 2A16 16 0 0 1 3 6a2 2 0 0 1 2-2z" strokeLinejoin="round" />
+              </svg>
               {t("success.call")}
             </a>
+            <Link
+              href="/"
+              className="flex h-12 items-center justify-center rounded-xl border border-white/20 text-sm font-semibold text-white transition hover:bg-white/10"
+            >
+              {t("success.homeShort")}
+            </Link>
           </div>
-          <Link
-            href="/"
-            className="mt-1 text-center text-sm text-white/60 underline-offset-4 transition hover:text-white hover:underline"
-          >
-            {t("success.backHome")}
-          </Link>
         </div>
 
         <p className="mx-auto mt-8 max-w-sm text-center text-xs leading-relaxed text-white/45">
