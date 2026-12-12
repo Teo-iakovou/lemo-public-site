@@ -400,7 +400,7 @@ export default function AuthModal() {
           )}
 
           {showDobField && (
-            <label className="block">
+            <div className="block">
               <span className="mb-2 block text-xs font-medium uppercase tracking-[0.18em] text-white/60">
                 {t("auth.fields.dob")}
               </span>
@@ -426,7 +426,6 @@ export default function AuthModal() {
                   <button
                     type="button"
                     onClick={openDobCalendar}
-                    onFocus={openDobCalendar}
                     disabled={loading}
                     className="dob-datepicker-trigger w-full bg-transparent text-left text-white outline-none disabled:opacity-60"
                   >
@@ -518,7 +517,7 @@ export default function AuthModal() {
                   </div>
                 </div>
               )}
-            </label>
+            </div>
           )}
 
           {view === "reset" && (
@@ -598,7 +597,7 @@ export default function AuthModal() {
                 maxLength={6}
                 autoFocus
                 className="w-full rounded-xl border border-white/30 bg-white/10 px-4 py-3 text-center text-lg tracking-[0.4em] text-white placeholder:tracking-normal placeholder:text-white/50 focus:border-white/60 focus:outline-none focus:ring-2 focus:ring-white/20 transition"
-                placeholder={t("auth.errors.fillOtp")}
+                placeholder={t("auth.fields.otp")}
                 disabled={loading}
               />
               <div className="flex items-center justify-between text-xs text-white/60">
