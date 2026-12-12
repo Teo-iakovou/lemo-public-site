@@ -12,6 +12,7 @@ export async function POST(request) {
     const password = String(body?.password || "");
     const rawPhone = String(body?.phone || body?.phoneNumber || "").trim();
     const dob = String(body?.dob || "").trim();
+    const otp = String(body?.otp || "").trim();
     const phoneNumber = rawPhone.replace(/\s+/g, "");
     if (!username || !password || !phoneNumber || !dob) {
       return NextResponse.json({ error: "Missing credentials" }, { status: 400 });
@@ -23,13 +24,13 @@ export async function POST(request) {
     const signupRes = await fetch(`${base}/api/public-auth/signup`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ username, password, phoneNumber, dob }),
+      body: JSON.stringify({ username, password, phoneNumber, dob, otp }),
       cache: "no-store",
     });
     const signupData = await signupRes.json().catch(() => ({}));
     if (!signupRes.ok) {
       return NextResponse.json(
-        { error: signupData?.message || "Failed to sign up" },
+        { error: signupData?.message || "Failed to sign up", code: signupData?.code },
         { status: signupRes.status }
       );
     }

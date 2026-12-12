@@ -44,6 +44,7 @@ export default function AuthModal() {
     authenticate,
     setAuthMode,
     requestPasswordReset,
+    requestSignupOtp,
     resetPasswordWithOtp,
     completeDob,
     logout,
@@ -64,7 +65,24 @@ export default function AuthModal() {
   const [infoMessage, setInfoMessage] = useState("");
   const [pendingResetPhone, setPendingResetPhone] = useState("");
   const [showPassword, setShowPassword] = useState(false);
+  // Signup phone verification: the code goes to `signupOtpPhone`; editing the phone resets it.
+  const [signupOtpSent, setSignupOtpSent] = useState(false);
+  const [signupOtpPhone, setSignupOtpPhone] = useState("");
+  const [resendIn, setResendIn] = useState(0);
   const lockStateRef = useRef(null);
+
+  const resetSignupOtp = () => {
+    setSignupOtpSent(false);
+    setSignupOtpPhone("");
+    setResendIn(0);
+    setOtp("");
+  };
+
+  useEffect(() => {
+    if (resendIn <= 0) return undefined;
+    const id = setTimeout(() => setResendIn((s) => Math.max(0, s - 1)), 1000);
+    return () => clearTimeout(id);
+  }, [resendIn]);
 
   useEffect(() => {
     if (!open) {
@@ -82,6 +100,7 @@ export default function AuthModal() {
       setInfoMessage("");
       setPendingResetPhone("");
       setShowPassword(false);
+      resetSignupOtp();
     }
   }, [open, mode]);
 
@@ -152,6 +171,7 @@ export default function AuthModal() {
     setOtp("");
     setPendingResetPhone("");
     setShowPassword(false);
+    resetSignupOtp();
   };
 
   const goToSignup = () => {
@@ -162,6 +182,7 @@ export default function AuthModal() {
     setOtp("");
     setPendingResetPhone("");
     setShowPassword(false);
+    resetSignupOtp();
   };
 
   const goToForgot = () => {
@@ -171,6 +192,39 @@ export default function AuthModal() {
     setOtp("");
     setPendingResetPhone("");
     setShowPassword(false);
+    resetSignupOtp();
+  };
+
+  // Sends (or re-sends) the signup SMS code after checking the form is complete.
+  const sendSignupCode = async () => {
+    const trimmedName = name.trim();
+    const normalizedPhone = phone.replace(/\s+/g, "");
+    if (!trimmedName || !password || !normalizedPhone || !dob) {
+      setFormError(t("auth.errors.fillSignupFields"));
+      return;
+    }
+    if (!isValidDobInput(dob)) {
+      setFormError(t("auth.errors.invalidDob"));
+      return;
+    }
+    try {
+      const { resendAfterSec } = await requestSignupOtp({ phone: normalizedPhone, name: trimmedName });
+      setSignupOtpSent(true);
+      setSignupOtpPhone(normalizedPhone);
+      setResendIn(resendAfterSec);
+      setOtp("");
+      setInfoMessage(t("auth.messages.signupOtpSent", { phone: normalizedPhone }));
+    } catch (err) {
+      if (err?.code === "OTP_COOLDOWN" && err?.retryAfterSec) {
+        // A code is already on its way to this phone: show the code box and the countdown.
+        setSignupOtpSent(true);
+        setSignupOtpPhone(normalizedPhone);
+        setResendIn(Number(err.retryAfterSec) || 60);
+        setInfoMessage(t("auth.messages.signupOtpSent", { phone: normalizedPhone }));
+        return;
+      }
+      setFormError(mapCommonErrorMessage(err?.message, t));
+    }
   };
 
   const onSubmit = async (event) => {
@@ -190,6 +244,10 @@ export default function AuthModal() {
         await authenticate({ mode: "login", phone: normalizedPhone, password });
         setPassword("");
       } else if (view === "signup") {
+        if (!signupOtpSent || normalizedPhone !== signupOtpPhone) {
+          await sendSignupCode();
+          return;
+        }
         if (!trimmedName || !password || !normalizedPhone || !dob) {
           setFormError(t("auth.errors.fillSignupFields"));
           return;
@@ -198,13 +256,19 @@ export default function AuthModal() {
           setFormError(t("auth.errors.invalidDob"));
           return;
         }
+        if (!/^\d{6}$/.test(otp)) {
+          setFormError(t("auth.errors.fillOtp"));
+          return;
+        }
         await authenticate({
           mode: "signup",
           name: trimmedName,
           password,
           phone: normalizedPhone,
           dob,
+          otp,
         });
+        resetSignupOtp();
         setName("");
         setPassword("");
         setPhone("");
@@ -261,7 +325,10 @@ export default function AuthModal() {
   const combinedError = formError || error;
   const heading = t(`auth.headings.${view}`) || t("auth.headings.login");
   const description = t(`auth.descriptions.${view}`) || "";
-  const cta = t(`auth.cta.${view}`) || t("auth.cta.login");
+  const cta =
+    view === "signup" && !signupOtpSent
+      ? t("auth.cta.signupSendCode")
+      : t(`auth.cta.${view}`) || t("auth.cta.login");
   const dobSelectedDate = toDateFromDob(dob);
   const dobDisplayValue = dobSelectedDate
     ? dobSelectedDate.toLocaleDateString(locale)
@@ -315,8 +382,17 @@ export default function AuthModal() {
           {showPhoneField && (
             <input
               type="tel"
+              inputMode="tel"
+              autoComplete="tel"
               value={phone}
-              onChange={(e) => setPhone(e.target.value)}
+              onChange={(e) => {
+                const next = e.target.value;
+                setPhone(next);
+                if (view === "signup" && signupOtpSent && next.replace(/\s+/g, "") !== signupOtpPhone) {
+                  resetSignupOtp();
+                  setInfoMessage("");
+                }
+              }}
               className="w-full rounded-xl border border-white/15 bg-white/10 px-4 py-3 text-white placeholder:text-white/50 focus:border-white/60 focus:outline-none focus:ring-2 focus:ring-white/20 transition"
               placeholder={t("auth.fields.phone")}
               disabled={loading}
@@ -508,6 +584,51 @@ export default function AuthModal() {
                   </svg>
                 )}
               </button>
+            </div>
+          )}
+
+          {view === "signup" && signupOtpSent && (
+            <div className="space-y-2">
+              <input
+                type="text"
+                inputMode="numeric"
+                autoComplete="one-time-code"
+                value={otp}
+                onChange={(e) => setOtp(e.target.value.replace(/\D+/g, "").slice(0, 6))}
+                maxLength={6}
+                autoFocus
+                className="w-full rounded-xl border border-white/30 bg-white/10 px-4 py-3 text-center text-lg tracking-[0.4em] text-white placeholder:tracking-normal placeholder:text-white/50 focus:border-white/60 focus:outline-none focus:ring-2 focus:ring-white/20 transition"
+                placeholder={t("auth.errors.fillOtp")}
+                disabled={loading}
+              />
+              <div className="flex items-center justify-between text-xs text-white/60">
+                <button
+                  type="button"
+                  onClick={() => {
+                    resetSignupOtp();
+                    setInfoMessage("");
+                  }}
+                  disabled={loading}
+                  className="underline underline-offset-4 hover:text-white"
+                >
+                  {t("auth.actions.changePhone")}
+                </button>
+                {resendIn > 0 ? (
+                  <span>{t("auth.actions.resendIn", { seconds: resendIn })}</span>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setFormError("");
+                      sendSignupCode();
+                    }}
+                    disabled={loading}
+                    className="font-semibold text-white/85 underline underline-offset-4 hover:text-white"
+                  >
+                    {t("auth.actions.resendCode")}
+                  </button>
+                )}
+              </div>
             </div>
           )}
 

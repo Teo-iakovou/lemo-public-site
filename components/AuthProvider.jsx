@@ -33,6 +33,7 @@ const disabledAuthValue = Object.freeze({
   setAuthMode: noop,
   authenticate: asyncNoop,
   requestPasswordReset: asyncNoop,
+  requestSignupOtp: asyncNoop,
   resetPasswordWithOtp: asyncNoop,
   completeDob: asyncNoop,
   requireAuth: disabledRequireAuth,
@@ -146,13 +147,13 @@ export default function AuthProvider({ children }) {
     setModalState((prev) => ({ ...prev, mode, requiresDob: false, error: "" }));
   }, []);
 
-  const authenticate = useCallback(async ({ mode, name, password, phone, dob }) => {
+  const authenticate = useCallback(async ({ mode, name, password, phone, dob, otp }) => {
     setModalState((prev) => ({ ...prev, loading: true, error: "" }));
     try {
       const endpoint = mode === "signup" ? "/api/auth/signup" : "/api/auth/login";
       let payload;
       if (mode === "signup") {
-        payload = { name, password, phone, dob };
+        payload = { name, password, phone, dob, otp };
       } else {
         payload = { phone, password };
         if ((!phone || !phone.trim()) && name) {
@@ -223,6 +224,32 @@ export default function AuthProvider({ children }) {
         loading: false,
         error: error.message || "Σφάλμα",
       }));
+      throw error;
+    }
+  }, []);
+
+  // Sends the SMS code a new account needs. Throws with `code` / `retryAfterSec` from the backend.
+  const requestSignupOtp = useCallback(async ({ phone, name }) => {
+    setModalState((prev) => ({ ...prev, loading: true, error: "" }));
+    try {
+      const res = await fetch("/api/auth/signup-otp", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ phone, name }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        const err = new Error(data?.error || data?.message || "Αποτυχία αποστολής κωδικού");
+        err.code = data?.code;
+        err.retryAfterSec = data?.retryAfterSec;
+        throw err;
+      }
+      setModalState((prev) => ({ ...prev, loading: false, error: "" }));
+      return { resendAfterSec: Number(data?.resendAfterSec) || 60 };
+    } catch (error) {
+      // The modal shows its own translated message; keep the shared error empty so the
+      // raw English text from the backend never flashes up.
+      setModalState((prev) => ({ ...prev, loading: false, error: "" }));
       throw error;
     }
   }, []);
@@ -386,6 +413,7 @@ export default function AuthProvider({ children }) {
       setAuthMode,
       authenticate,
       requestPasswordReset,
+      requestSignupOtp,
       resetPasswordWithOtp,
       completeDob,
       requireAuth,
@@ -407,6 +435,7 @@ export default function AuthProvider({ children }) {
       setAuthMode,
       authenticate,
       requestPasswordReset,
+      requestSignupOtp,
       resetPasswordWithOtp,
       completeDob,
       requireAuth,
