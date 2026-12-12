@@ -21,6 +21,7 @@ import {
   toBarberSettingsKey,
 } from "../lib/publicSettings";
 import { slotDurationFor } from "../lib/slotRules";
+import { saveLastBooking } from "../lib/lastBooking";
 import { useAuth } from "./AuthProvider";
 import { useLanguage } from "./LanguageProvider";
 import { useRefreshBus } from "./RefreshProvider";
@@ -1001,6 +1002,16 @@ export default function BookingModal({ open, onClose, editAppointment }) {
     confirmingRef.current = true;
     setSubmitting(true);
     setError("");
+    // Details for the confirmation page (read back from sessionStorage there).
+    const slotInfo = (ds, tm, b) => {
+      let duration = SLOT_DURATION_MIN;
+      try {
+        duration =
+          slotDurationFor(publicSettings, ds, slotToMinutes(tm), toBarberSettingsKey(toBarberId(b) || b)) ||
+          SLOT_DURATION_MIN;
+      } catch {}
+      return { date: ds, time: tm, barber: toGreekBarberUI(b), duration };
+    };
     try {
       const dateTime = `${date}T${time}`;
       if (editingActive) {
@@ -1023,6 +1034,7 @@ export default function BookingModal({ open, onClose, editAppointment }) {
         const params = new URLSearchParams();
         if (updatedId) params.set("id", updatedId);
         params.set("mode", "updated");
+        saveLastBooking({ id: updatedId, mode: "updated", name, slots: [slotInfo(date, time, barber)] });
         router.push(`/success?${params.toString()}`);
       } else if (addSecond && barber2 && time2 && effectiveDate2) {
         // Multi-slot: submit BOTH appointments in one atomic request (backend groups them).
@@ -1041,6 +1053,18 @@ export default function BookingModal({ open, onClose, editAppointment }) {
         const id = result?.appointments?.[0]?._id || result?.id || "";
         const p = new URLSearchParams();
         if (id) p.set("id", id);
+        saveLastBooking({
+          id,
+          mode: "created",
+          name,
+          slots: [
+            slotInfo(date, time, barber),
+            {
+              ...slotInfo(effectiveDate2, time2, barber2),
+              bookedFor: bookedForEnabled && bookedFor2.trim() ? bookedFor2.trim() : "",
+            },
+          ],
+        });
         router.push(`/success?${p.toString()}`);
       } else {
         const payload = { serviceId, dateTime, name, phone, barber: toGreekBarber(barber) };
@@ -1048,6 +1072,7 @@ export default function BookingModal({ open, onClose, editAppointment }) {
         const id = result?.id || result?._id || "";
         const p = new URLSearchParams();
         if (id) p.set("id", id);
+        saveLastBooking({ id, mode: "created", name, slots: [slotInfo(date, time, barber)] });
         router.push(`/success?${p.toString()}`);
       }
     } catch (e) {
